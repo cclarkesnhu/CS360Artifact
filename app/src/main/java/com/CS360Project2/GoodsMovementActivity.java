@@ -16,6 +16,7 @@ public class GoodsMovementActivity extends AppCompatActivity {
     Button btnCheckId, btnAdd, btnSubtract, btnSetQuantity;
 
     DatabaseHelper db;
+    SessionManager session;
     String selectedProductId = null;
     String selectedName, selectedVendor;
     int selectedQuantity = 0;
@@ -26,6 +27,7 @@ public class GoodsMovementActivity extends AppCompatActivity {
         setContentView(R.layout.activity_goods_movement);
 
         db = new DatabaseHelper(this);
+        session = new SessionManager(this);
 
         editProductId = findViewById(R.id.editProductId);
         editQuantity = findViewById(R.id.editQuantity);
@@ -47,80 +49,64 @@ public class GoodsMovementActivity extends AppCompatActivity {
                 return;
             }
 
-            Cursor cursor = db.getProductById(id);
+            try (Cursor cursor = db.getProductById(id)) {
+                if (cursor.moveToFirst()) {
+                    selectedProductId = cursor.getString(0);
+                    selectedName = cursor.getString(1);
+                    selectedVendor = cursor.getString(2);
+                    selectedQuantity = cursor.getInt(3);
 
-            if (cursor.moveToFirst()) {
-
-                selectedProductId = cursor.getString(0);
-                selectedName = cursor.getString(1);
-                selectedVendor = cursor.getString(2);
-                selectedQuantity = cursor.getInt(3);
-
-                updateProductInfo();
-
-            } else {
-                selectedProductId = null;
-                tvProductInfo.setText("");
-                Toast.makeText(this, "Product ID not found", Toast.LENGTH_SHORT).show();
+                    updateProductInfo();
+                } else {
+                    selectedProductId = null;
+                    tvProductInfo.setText("");
+                    Toast.makeText(this, "Product ID not found", Toast.LENGTH_SHORT).show();
+                }
             }
-
-            cursor.close();
         });
 
         // ==========================
         // ADD 1
         // ==========================
         btnAdd.setOnClickListener(v -> {
-
             if (!checkProductSelected()) return;
-
-            selectedQuantity += 1;
-            db.updateQuantity(selectedProductId, selectedQuantity);
-            updateProductInfo();
+            applyChange(selectedQuantity + 1, "ADD");
         });
 
         // ==========================
         // SUBTRACT 1
         // ==========================
         btnSubtract.setOnClickListener(v -> {
-
             if (!checkProductSelected()) return;
-
-            if (selectedQuantity > 0) {
-                selectedQuantity -= 1;
-                db.updateQuantity(selectedProductId, selectedQuantity);
-                updateProductInfo();
-            }
+            if (selectedQuantity > 0) applyChange(selectedQuantity - 1, "SUBTRACT");
         });
 
         // ==========================
         // SET NEW QUANTITY
         // ==========================
         btnSetQuantity.setOnClickListener(v -> {
-
             if (!checkProductSelected()) return;
 
-            String qtyStr = editQuantity.getText().toString();
-
+            String qtyStr = editQuantity.getText().toString().trim();
             if (qtyStr.isEmpty()) {
                 Toast.makeText(this, "Enter quantity", Toast.LENGTH_SHORT).show();
                 return;
             }
 
-            int newQty = Integer.parseInt(qtyStr);
-            if (newQty < 0) newQty = 0;
+            int newQty;
+            try {
+                newQty = Integer.parseInt(qtyStr);
+            } catch (NumberFormatException e) {
+                Toast.makeText(this, "Quantity is too large", Toast.LENGTH_SHORT).show();
+                return;
+            }
 
-            selectedQuantity = newQty;
-
-            db.updateQuantity(selectedProductId, selectedQuantity);
-
-            updateProductInfo();
-            editQuantity.setText("");
+            if (applyChange(newQty, "SET")) editQuantity.setText("");
         });
     }
 
     // ==========================
-    // HELPER METHOD
+    // HELPER METHODS
     // ==========================
     private boolean checkProductSelected() {
         if (selectedProductId == null) {
@@ -136,5 +122,15 @@ public class GoodsMovementActivity extends AppCompatActivity {
                         "\nVendor: " + selectedVendor +
                         "\nCurrent Qty: " + selectedQuantity
         );
+    }
+
+    private boolean applyChange(int newQty, String type) {
+        if (db.applyMovement(selectedProductId, newQty, session.getUserId(), type)) {
+            selectedQuantity = newQty;
+            updateProductInfo();
+            return true;
+        }
+        Toast.makeText(this, "Update failed", Toast.LENGTH_SHORT).show();
+        return false;
     }
 }

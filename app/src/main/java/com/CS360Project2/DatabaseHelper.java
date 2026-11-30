@@ -9,13 +9,14 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "InventoryDB.db";
-    private static final int DATABASE_VERSION = 1;
+    private static final int DATABASE_VERSION = 3;
 
     // Users Table
     private static final String TABLE_USERS = "users";
     private static final String COL_USER_ID = "id";
     private static final String COL_USERNAME = "username";
-    private static final String COL_PASSWORD = "password";
+    private static final String COL_PASSWORD = "password";   // stores the salted hash
+    private static final String COL_SALT = "salt";
 
     // Products Table
     private static final String TABLE_PRODUCTS = "products";
@@ -24,31 +25,69 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String COL_VENDOR = "vendor";
     private static final String COL_QUANTITY = "quantity";
 
+    // Movements (Audit) Table
+    private static final String TABLE_MOVEMENTS = "inventory_movements";
+    private static final String COL_MOVE_ID = "id";
+    private static final String COL_MOVE_PRODUCT_ID = "productId";
+    private static final String COL_MOVE_USER_ID = "userId";
+    private static final String COL_MOVE_TYPE = "movementType";
+    private static final String COL_MOVE_DELTA = "delta";
+    private static final String COL_MOVE_OLD_QTY = "oldQty";
+    private static final String COL_MOVE_NEW_QTY = "newQty";
+    private static final String COL_MOVE_TIME = "timestamp";
+
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
+    }
+
+    // Turn on foreign keys for auditing
+    @Override
+    public void onConfigure(SQLiteDatabase db) {
+        super.onConfigure(db);
+        db.setForeignKeyConstraintsEnabled(true);
     }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
 
-        // Create Users table
         db.execSQL("CREATE TABLE " + TABLE_USERS + " (" +
                 COL_USER_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                COL_USERNAME + " TEXT UNIQUE, " +
-                COL_PASSWORD + " TEXT)");
+                COL_USERNAME + " TEXT UNIQUE NOT NULL, " +
+                COL_PASSWORD + " TEXT NOT NULL, " +
+                COL_SALT + " TEXT NOT NULL)");
 
-        // Create Products table
         db.execSQL("CREATE TABLE " + TABLE_PRODUCTS + " (" +
                 COL_PRODUCT_ID + " TEXT PRIMARY KEY, " +
-                COL_PRODUCT_NAME + " TEXT, " +
+                COL_PRODUCT_NAME + " TEXT NOT NULL, " +
                 COL_VENDOR + " TEXT, " +
-                COL_QUANTITY + " INTEGER)");
+                COL_QUANTITY + " INTEGER NOT NULL CHECK(" + COL_QUANTITY + " >= 0))");
+
+        db.execSQL("CREATE TABLE " + TABLE_MOVEMENTS + " (" +
+                COL_MOVE_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                COL_MOVE_PRODUCT_ID + " TEXT NOT NULL, " +
+                COL_MOVE_USER_ID + " INTEGER, " +
+                COL_MOVE_TYPE + " TEXT NOT NULL, " +
+                COL_MOVE_DELTA + " INTEGER NOT NULL, " +
+                COL_MOVE_OLD_QTY + " INTEGER NOT NULL, " +
+                COL_MOVE_NEW_QTY + " INTEGER NOT NULL, " +
+                COL_MOVE_TIME + " INTEGER NOT NULL, " +
+                "FOREIGN KEY(" + COL_MOVE_PRODUCT_ID + ") REFERENCES " +
+                TABLE_PRODUCTS + "(" + COL_PRODUCT_ID + "), " +
+                "FOREIGN KEY(" + COL_MOVE_USER_ID + ") REFERENCES " +
+                TABLE_USERS + "(" + COL_USER_ID + ") ON DELETE SET NULL)");
+
+        db.execSQL("CREATE INDEX idx_movements_product ON " + TABLE_MOVEMENTS +
+                "(" + COL_MOVE_PRODUCT_ID + ")");
+        db.execSQL("CREATE INDEX idx_movements_time ON " + TABLE_MOVEMENTS +
+                "(" + COL_MOVE_TIME + ")");
     }
 
+    // Temporary drop-and-rebuild; to be replaced with a real data-preserving migration
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_USERS);
+        db.execSQL("DROP TABLE IF EXISTS " + TABLE_MOVEMENTS);
         db.execSQL("DROP TABLE IF EXISTS " + TABLE_PRODUCTS);
+        db.execSQL("DROP TABLE IF EXISTS " + TABLE_USERS);
         onCreate(db);
     }
 
@@ -56,28 +95,44 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     // USER METHODS
     // ===============================
 
-    public boolean registerUser(String username, String password) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-
-        values.put(COL_USERNAME, username);
-        values.put(COL_PASSWORD, password);
-
-        long result = db.insert(TABLE_USERS, null, values);
-        return result != -1;
-    }
-
-    public boolean checkUser(String username, String password) {
+    // Returns the user's id on success, or -1 if credentials are invalid.
+    public long authenticate(String username, String password) {
         SQLiteDatabase db = this.getReadableDatabase();
 
-        Cursor cursor = db.rawQuery(
-                "SELECT * FROM " + TABLE_USERS +
-                        " WHERE username=? AND password=?",
-                new String[]{username, password});
+        try (Cursor cursor = db.rawQuery(
+                "SELECT " + COL_USER_ID + ", " + COL_PASSWORD + ", " + COL_SALT +
+                        " FROM " + TABLE_USERS + " WHERE " + COL_USERNAME + "=?",
+                new String[]{username})) {
 
-        boolean exists = cursor.getCount() > 0;
-        cursor.close();
-        return exists;
+            if (!cursor.moveToFirst()) return -1;
+
+            long id = cursor.getLong(0);
+            String storedHash = cursor.getString(1);
+            String salt = cursor.getString(2);
+
+            return PasswordUtils.matches(password, salt, storedHash) ? id : -1;
+        }
+    }
+
+    public boolean registerUser(String username, String password) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        String salt = PasswordUtils.generateSalt();
+
+        ContentValues values = new ContentValues();
+        values.put(COL_USERNAME, username);
+        values.put(COL_PASSWORD, PasswordUtils.hash(password, salt));
+        values.put(COL_SALT, salt);
+
+        return db.insert(TABLE_USERS, null, values) != -1;
+    }
+
+    // Helper function to check whether any account exists (first-run setup)
+    public boolean hasUsers() {
+        SQLiteDatabase db = this.getReadableDatabase();
+        try (Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_USERS, null)) {
+            cursor.moveToFirst();
+            return cursor.getInt(0) > 0;
+        }
     }
 
     // ===============================
@@ -102,61 +157,93 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return db.rawQuery("SELECT * FROM " + TABLE_PRODUCTS, null);
     }
 
-    public void updateQuantity(String productId, int newQty) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COL_QUANTITY, newQty);
-
-        db.update(TABLE_PRODUCTS, values,
-                "productId=?",
-                new String[]{productId});
-    }
-
     public Cursor getProductById(String id) {
         SQLiteDatabase db = this.getReadableDatabase();
         return db.rawQuery(
-                "SELECT * FROM " + TABLE_PRODUCTS + " WHERE productId=?",
+                "SELECT * FROM " + TABLE_PRODUCTS + " WHERE " + COL_PRODUCT_ID + "=?",
                 new String[]{id});
     }
-    public void insertDefaultUsers() {
+
+    // ===============================
+    // MOVEMENT (AUDIT) METHODS
+    // ===============================
+
+    // Updates the quantity and records the audit row in a single transaction
+    public boolean applyMovement(String productId, int newQty, long userId, String type) {
+        if (newQty < 0) return false;
 
         SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            // Read the current quantity inside the transaction so the delta is accurate
+            int oldQty;
+            try (Cursor c = db.rawQuery(
+                    "SELECT " + COL_QUANTITY + " FROM " + TABLE_PRODUCTS +
+                            " WHERE " + COL_PRODUCT_ID + "=?", new String[]{productId})) {
+                if (!c.moveToFirst()) return false;   // unknown product
+                oldQty = c.getInt(0);
+            }
 
-        // Check if users already exist
-        Cursor cursor = db.rawQuery("SELECT * FROM users", null);
+            if (oldQty == newQty) return true;        // nothing changed, nothing to log
 
-        if (cursor.getCount() == 0) {
+            ContentValues product = new ContentValues();
+            product.put(COL_QUANTITY, newQty);
+            if (db.update(TABLE_PRODUCTS, product, COL_PRODUCT_ID + "=?",
+                    new String[]{productId}) != 1) {
+                return false;
+            }
 
-            ContentValues values = new ContentValues();
+            ContentValues move = new ContentValues();
+            move.put(COL_MOVE_PRODUCT_ID, productId);
+            if (userId >= 0) move.put(COL_MOVE_USER_ID, userId);
+            else move.putNull(COL_MOVE_USER_ID);
+            move.put(COL_MOVE_TYPE, type);
+            move.put(COL_MOVE_DELTA, newQty - oldQty);
+            move.put(COL_MOVE_OLD_QTY, oldQty);
+            move.put(COL_MOVE_NEW_QTY, newQty);
+            move.put(COL_MOVE_TIME, System.currentTimeMillis());
 
-            // User 1
-            values.put("username", "admin");
-            values.put("password", "admin123");
-            db.insert("users", null, values);
+            if (db.insert(TABLE_MOVEMENTS, null, move) == -1) return false;
 
-            // User 2
-            values.clear();
-            values.put("username", "manager");
-            values.put("password", "manager123");
-            db.insert("users", null, values);
-
-            // User 3
-            values.clear();
-            values.put("username", "employee");
-            values.put("password", "employee123");
-            db.insert("users", null, values);
+            db.setTransactionSuccessful();            // commit only if everything worked
+            return true;
+        } finally {
+            db.endTransaction();                      // rolls back if not marked successful
         }
-
-        cursor.close();
     }
+
+    // Retrieves inventory movement history (pass null for all products)
+    public Cursor getMovementHistory(String productId) {
+        SQLiteDatabase db = this.getReadableDatabase();
+
+        String sql = "SELECT m." + COL_MOVE_TIME + ", p." + COL_PRODUCT_NAME + ", m." +
+                COL_MOVE_TYPE + ", m." + COL_MOVE_DELTA + ", m." + COL_MOVE_OLD_QTY +
+                ", m." + COL_MOVE_NEW_QTY + ", u." + COL_USERNAME +
+                " FROM " + TABLE_MOVEMENTS + " m" +
+                " JOIN " + TABLE_PRODUCTS + " p ON p." + COL_PRODUCT_ID + " = m." + COL_MOVE_PRODUCT_ID +
+                " LEFT JOIN " + TABLE_USERS + " u ON u." + COL_USER_ID + " = m." + COL_MOVE_USER_ID +
+                (productId != null ? " WHERE m." + COL_MOVE_PRODUCT_ID + "=?" : "") +
+                " ORDER BY m." + COL_MOVE_TIME + " DESC, m." + COL_MOVE_ID + " DESC";
+
+        return db.rawQuery(sql, productId != null ? new String[]{productId} : null);
+    }
+
+    // ===============================
+    // SEED DATA
+    // ===============================
+
+    // Adds default products (all-or-nothing, only if the table is empty)
     public void insertDefaultProducts() {
 
         SQLiteDatabase db = this.getWritableDatabase();
 
-        Cursor cursor = db.rawQuery("SELECT * FROM products", null);
+        try (Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_PRODUCTS, null)) {
+            cursor.moveToFirst();
+            if (cursor.getInt(0) > 0) return;
+        }
 
-        if (cursor.getCount() == 0) {
-
+        db.beginTransaction();
+        try {
             insertProduct(db, "W001", "Macallan 18 Year Old Sherry Oak", "Macallan", 15);
             insertProduct(db, "W002", "Johnnie Walker Blue Label", "Johnnie Walker", 20);
             insertProduct(db, "W003", "Lagavulin 16 Year Old", "Lagavulin", 12);
@@ -182,18 +269,22 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             insertProduct(db, "W023", "Dalmore 12 Year Old", "Dalmore", 7);
             insertProduct(db, "W024", "Yamazaki 12 Year Old", "Yamazaki", 2);
             insertProduct(db, "W025", "Hibiki Japanese Harmony", "Hibiki", 8);
-        }
 
-        cursor.close();
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
+
+    // Inserts a single product row (used by the seeding method)
     private void insertProduct(SQLiteDatabase db, String id, String name, String vendor, int qty) {
 
         ContentValues values = new ContentValues();
-        values.put("productId", id);
-        values.put("name", name);
-        values.put("vendor", vendor);
-        values.put("quantity", qty);
+        values.put(COL_PRODUCT_ID, id);
+        values.put(COL_PRODUCT_NAME, name);
+        values.put(COL_VENDOR, vendor);
+        values.put(COL_QUANTITY, qty);
 
-        db.insert("products", null, values);
+        db.insert(TABLE_PRODUCTS, null, values);
     }
 }

@@ -20,7 +20,6 @@ public class LoginActivity extends AppCompatActivity {
         setContentView(R.layout.activity_login);
 
         db = new DatabaseHelper(this);
-        db.insertDefaultUsers();
         db.insertDefaultProducts();
 
         msUserName = findViewById(R.id.msUserName);
@@ -31,14 +30,17 @@ public class LoginActivity extends AppCompatActivity {
         msButton.setOnClickListener(v -> {
 
             String username = msUserName.getText().toString().trim();
-            String password = msPassword.getText().toString().trim();
+            String password = msPassword.getText().toString();
 
             if (username.isEmpty() || password.isEmpty()) {
                 Toast.makeText(this, "Enter username and password", Toast.LENGTH_SHORT).show();
                 return;
             }
 
-            if (db.checkUser(username, password)) {
+            long userId = db.authenticate(username, password);
+
+            if (userId != -1) {
+                new SessionManager(this).saveUser(userId, username);
                 Toast.makeText(this, "Login Successful", Toast.LENGTH_SHORT).show();
                 startActivity(new Intent(this, MainMenuActivity.class));
                 finish();
@@ -50,5 +52,15 @@ public class LoginActivity extends AppCompatActivity {
         btnRegister.setOnClickListener(v -> {
             startActivity(new Intent(LoginActivity.this, RegisterActivity.class));
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!db.hasUsers()) {
+            Intent intent = new Intent(this, RegisterActivity.class);
+            intent.putExtra(RegisterActivity.EXTRA_SETUP_MODE, true);
+            startActivity(intent);
+        }
     }
 }

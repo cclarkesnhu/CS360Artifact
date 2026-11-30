@@ -8,7 +8,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 public class MainMenuActivity extends AppCompatActivity {
 
-    Button btnGoodsMovement, btnInventoryList;
+    Button btnGoodsMovement, btnInventoryList, btnMovementHistory;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -17,6 +17,7 @@ public class MainMenuActivity extends AppCompatActivity {
 
         btnGoodsMovement = findViewById(R.id.btnGoodsMovement);
         btnInventoryList = findViewById(R.id.btnInventoryList);
+        btnMovementHistory = findViewById(R.id.btnMovementHistory);
 
         // Open Goods Movement screen
         btnGoodsMovement.setOnClickListener(v -> {
@@ -28,7 +29,12 @@ public class MainMenuActivity extends AppCompatActivity {
         btnInventoryList.setOnClickListener(v -> {
             Intent intent = new Intent(MainMenuActivity.this, InventoryActivity.class);
             startActivity(intent);
+
+
         });
+        // Open Movement History screen
+        btnMovementHistory.setOnClickListener(v ->
+                startActivity(new Intent(MainMenuActivity.this, MovementHistoryActivity.class)));
     }
 }
 
