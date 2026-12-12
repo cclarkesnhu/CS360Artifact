@@ -8,72 +8,75 @@ import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModelProvider;
 
 public class RegisterActivity extends AppCompatActivity {
 
     public static final String EXTRA_SETUP_MODE = "setup_mode";
-    private static final int MIN_PASSWORD_LENGTH = 8;
 
-    EditText regUsername, regPassword, regConfirmPassword;
-    Button btnCreateAccount;
-    TextView tvRegisterTitle;
-    DatabaseHelper db;
-    boolean setupMode;
+    private RegisterViewModel viewModel;
+    private boolean setupMode;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_register);
 
-        db = new DatabaseHelper(this);
+        viewModel = new ViewModelProvider(this, new ViewModelFactory(getApplication()))
+                .get(RegisterViewModel.class);
         setupMode = getIntent().getBooleanExtra(EXTRA_SETUP_MODE, false);
 
-        regUsername = findViewById(R.id.regUsername);
-        regPassword = findViewById(R.id.regPassword);
-        regConfirmPassword = findViewById(R.id.regConfirmPassword);
-        btnCreateAccount = findViewById(R.id.btnCreateAccount);
-        tvRegisterTitle = findViewById(R.id.tvRegisterTitle);
+        EditText regUsername = findViewById(R.id.regUsername);
+        EditText regPassword = findViewById(R.id.regPassword);
+        EditText regConfirmPassword = findViewById(R.id.regConfirmPassword);
+        Button btnCreateAccount = findViewById(R.id.btnCreateAccount);
+        TextView tvTitle = findViewById(R.id.tvRegisterTitle);
 
         if (setupMode) {
-            tvRegisterTitle.setText("First-time setup: create admin account");
+            tvTitle.setText(R.string.setup_title);
 
             // Block back navigation until an account exists
             getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
                 @Override
                 public void handleOnBackPressed() {
-                    Toast.makeText(RegisterActivity.this,
-                            "Create an admin account to continue",
-                            Toast.LENGTH_SHORT).show();
+                    toast(getString(R.string.setup_back_blocked));
                 }
             });
         }
 
-        btnCreateAccount.setOnClickListener(v -> createAccount());
+        viewModel.isLoading().observe(this, loading -> btnCreateAccount.setEnabled(!loading));
+        viewModel.getResult().observe(this, event -> {
+            RegisterViewModel.Status status = event.getContentIfNotHandled();
+            if (status != null) handleResult(status);
+        });
+
+        btnCreateAccount.setOnClickListener(v -> viewModel.register(
+                regUsername.getText().toString(),
+                regPassword.getText().toString(),
+                regConfirmPassword.getText().toString()));
     }
 
-    private void createAccount() {
-        String username = regUsername.getText().toString().trim();
-        String password = regPassword.getText().toString();
-        String confirm = regConfirmPassword.getText().toString();
-
-        if (username.isEmpty() || password.isEmpty() || confirm.isEmpty()) {
-            toast("Fill all fields");
-            return;
-        }
-        if (password.length() < MIN_PASSWORD_LENGTH) {
-            toast("Password must be at least " + MIN_PASSWORD_LENGTH + " characters");
-            return;
-        }
-        if (!password.equals(confirm)) {
-            toast("Passwords do not match");
-            return;
-        }
-
-        if (db.registerUser(username, password)) {
-            toast(setupMode ? "Admin account created" : "Account created!");
-            finish(); // Back to login
-        } else {
-            toast("Username already exists");
+    private void handleResult(RegisterViewModel.Status status) {
+        switch (status) {
+            case SUCCESS:
+                toast(getString(setupMode ? R.string.admin_created : R.string.account_created));
+                finish();   // back to login
+                break;
+            case EMPTY_FIELDS:
+                toast(getString(R.string.register_fill_fields));
+                break;
+            case PASSWORD_TOO_SHORT:
+                toast(getString(R.string.password_too_short, Validator.MIN_PASSWORD_LENGTH));
+                break;
+            case PASSWORD_MISMATCH:
+                toast(getString(R.string.passwords_mismatch));
+                break;
+            case USERNAME_TAKEN:
+                toast(getString(R.string.username_taken));
+                break;
+            case ERROR:
+                toast(getString(R.string.generic_error));
+                break;
         }
     }
 
