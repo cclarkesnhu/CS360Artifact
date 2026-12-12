@@ -1,3 +1,37 @@
 <resources>
     <string name="app_name">InventoryApplication</string>
+
+    <string name="login_success">Login Successful</string>
+    <string name="login_invalid">Invalid Login</string>
+    <string name="login_enter_credentials">Enter username and password</string>
+    <string name="generic_error">Something went wrong. Please try again.</string>
+    <string name="inventory_load_error">Could not load inventory</string>
+
+    <string name="enter_product_id">Enter Product ID</string>
+    <string name="product_not_found">Product ID not found</string>
+    <string name="check_product_first">Check a valid Product ID first</string>
+    <string name="enter_quantity">Enter quantity</string>
+    <string name="invalid_quantity">Enter a valid whole number</string>
+    <string name="quantity_already_zero">Quantity is already 0</string>
+    <string name="update_failed">Update failed</string>
+    <string name="product_info">Name: %1$s\nVendor: %2$s\nCurrent Qty: %3$d</string>
+
+    <string name="history_load_error">Could not load movement history</string>
+
+    <string name="register_fill_fields">Fill all fields</string>
+    <string name="password_too_short">Password must be at least %d characters</string>
+    <string name="passwords_mismatch">Passwords do not match</string>
+    <string name="username_taken">Username already exists</string>
+    <string name="account_created">Account created!</string>
+    <string name="admin_created">Admin account created</string>
+    <string name="setup_title">First-time setup: create admin account</string>
+    <string name="setup_back_blocked">Create an admin account to continue</string>
+
+    <string name="channel_low_inventory_name">Low Inventory Alerts</string>
+    <string name="channel_low_inventory_desc">Notifies when inventory is low</string>
+    <string name="low_stock_title">Low Inventory Warning</string>
+    <string name="low_stock_text">%1$s is running low (%2$d left)</string>
+
+    <string name="logout">Log Out</string>
+    <string name="session_expired">Your session expired. Please log in again.</string>
 </resources>

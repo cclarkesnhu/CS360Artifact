@@ -1,6 +1,5 @@
 package com.CS360Project2;
 
-import android.database.Cursor;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.EditText;
@@ -8,133 +7,58 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModelProvider;
 
-public class GoodsMovementActivity extends AppCompatActivity {
+public class GoodsMovementActivity extends BaseAuthActivity {
 
-    EditText editProductId, editQuantity;
-    TextView tvProductInfo;
-    Button btnCheckId, btnAdd, btnSubtract, btnSetQuantity;
-
-    DatabaseHelper db;
-    String selectedProductId = null;
-    String selectedName, selectedVendor;
-    int selectedQuantity = 0;
+    private GoodsMovementViewModel viewModel;
+    private EditText editProductId, editQuantity;
+    private TextView tvProductInfo;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_goods_movement);
 
-        db = new DatabaseHelper(this);
+        viewModel = new ViewModelProvider(this, new ViewModelFactory(getApplication()))
+                .get(GoodsMovementViewModel.class);
+        viewModel.setCurrentUserId(new SessionManager(this).getUserId());
 
         editProductId = findViewById(R.id.editProductId);
         editQuantity = findViewById(R.id.editQuantity);
         tvProductInfo = findViewById(R.id.tvProductInfo);
-        btnCheckId = findViewById(R.id.btnCheckId);
-        btnAdd = findViewById(R.id.btnAdd);
-        btnSubtract = findViewById(R.id.btnSubtract);
-        btnSetQuantity = findViewById(R.id.btnSetQuantity);
+        Button btnCheckId = findViewById(R.id.btnCheckId);
+        Button btnAdd = findViewById(R.id.btnAdd);
+        Button btnSubtract = findViewById(R.id.btnSubtract);
+        Button btnSetQuantity = findViewById(R.id.btnSetQuantity);
 
-        // ==========================
-        // CHECK PRODUCT ID
-        // ==========================
-        btnCheckId.setOnClickListener(v -> {
+        // State: survives rotation because LiveData re-delivers the latest value
+        viewModel.getSelectedProduct().observe(this, product ->
+                tvProductInfo.setText(product == null ? "" : getString(R.string.product_info,
+                        product.getName(), product.getVendor(), product.getQuantity())));
 
-            String id = editProductId.getText().toString().trim();
-
-            if (id.isEmpty()) {
-                Toast.makeText(this, "Enter Product ID", Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            Cursor cursor = db.getProductById(id);
-
-            if (cursor.moveToFirst()) {
-
-                selectedProductId = cursor.getString(0);
-                selectedName = cursor.getString(1);
-                selectedVendor = cursor.getString(2);
-                selectedQuantity = cursor.getInt(3);
-
-                updateProductInfo();
-
-            } else {
-                selectedProductId = null;
-                tvProductInfo.setText("");
-                Toast.makeText(this, "Product ID not found", Toast.LENGTH_SHORT).show();
-            }
-
-            cursor.close();
-        });
-
-        // ==========================
-        // ADD 1
-        // ==========================
-        btnAdd.setOnClickListener(v -> {
-
-            if (!checkProductSelected()) return;
-
-            selectedQuantity += 1;
-            db.updateQuantity(selectedProductId, selectedQuantity);
-            updateProductInfo();
-        });
-
-        // ==========================
-        // SUBTRACT 1
-        // ==========================
-        btnSubtract.setOnClickListener(v -> {
-
-            if (!checkProductSelected()) return;
-
-            if (selectedQuantity > 0) {
-                selectedQuantity -= 1;
-                db.updateQuantity(selectedProductId, selectedQuantity);
-                updateProductInfo();
+        // One-shot events
+        viewModel.getMessage().observe(this, event -> {
+            Integer messageRes = event.getContentIfNotHandled();
+            if (messageRes != null) {
+                Toast.makeText(this, messageRes, Toast.LENGTH_SHORT).show();
             }
         });
 
-        // ==========================
-        // SET NEW QUANTITY
-        // ==========================
-        btnSetQuantity.setOnClickListener(v -> {
-
-            if (!checkProductSelected()) return;
-
-            String qtyStr = editQuantity.getText().toString();
-
-            if (qtyStr.isEmpty()) {
-                Toast.makeText(this, "Enter quantity", Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            int newQty = Integer.parseInt(qtyStr);
-            if (newQty < 0) newQty = 0;
-
-            selectedQuantity = newQty;
-
-            db.updateQuantity(selectedProductId, selectedQuantity);
-
-            updateProductInfo();
-            editQuantity.setText("");
+        viewModel.getClearQuantityInput().observe(this, event -> {
+            if (event.getContentIfNotHandled() != null) editQuantity.setText("");
         });
-    }
 
-    // ==========================
-    // HELPER METHOD
-    // ==========================
-    private boolean checkProductSelected() {
-        if (selectedProductId == null) {
-            Toast.makeText(this, "Check a valid Product ID first", Toast.LENGTH_SHORT).show();
-            return false;
-        }
-        return true;
-    }
+        viewModel.getLowStockAlert().observe(this, event -> {
+            Product product = event.getContentIfNotHandled();
+            if (product != null) NotificationHelper.showLowStock(this, product);
+        });
 
-    private void updateProductInfo() {
-        tvProductInfo.setText(
-                "Name: " + selectedName +
-                        "\nVendor: " + selectedVendor +
-                        "\nCurrent Qty: " + selectedQuantity
-        );
+        btnCheckId.setOnClickListener(v ->
+                viewModel.checkProduct(editProductId.getText().toString()));
+        btnAdd.setOnClickListener(v -> viewModel.addOne());
+        btnSubtract.setOnClickListener(v -> viewModel.subtractOne());
+        btnSetQuantity.setOnClickListener(v ->
+                viewModel.setQuantity(editQuantity.getText().toString()));
     }
 }

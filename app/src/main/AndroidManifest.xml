@@ -6,7 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
-        android:allowBackup="true"
+        android:name=".InventoryApp"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -38,6 +39,10 @@
         <!-- Goods Movement -->
         <activity
             android:name=".GoodsMovementActivity"
+            android:exported="false" />
+        <!-- Movement History -->
+        <activity
+            android:name=".MovementHistoryActivity"
             android:exported="false" />
     </application>
 

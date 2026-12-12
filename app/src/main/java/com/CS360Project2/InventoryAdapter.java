@@ -47,10 +47,10 @@ public class InventoryAdapter extends RecyclerView.Adapter<InventoryAdapter.View
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         Product product = productList.get(position);
 
-        holder.tvName.setText(product.name);
-        holder.tvId.setText(product.id);
-        holder.tvVendor.setText(product.vendor);
-        holder.tvQuantity.setText("Qty: " + product.quantity);
+        holder.tvName.setText(product.getName());
+        holder.tvId.setText(product.getId());
+        holder.tvVendor.setText(product.getVendor());
+        holder.tvQuantity.setText("Qty: " + product.getQuantity());
     }
 
     @Override
