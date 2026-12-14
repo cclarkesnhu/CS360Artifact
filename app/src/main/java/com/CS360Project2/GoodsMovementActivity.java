@@ -1,12 +1,13 @@
 package com.CS360Project2;
 
 import android.os.Bundle;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.AutoCompleteTextView;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.ViewModelProvider;
 
 public class GoodsMovementActivity extends BaseAuthActivity {
@@ -15,6 +16,8 @@ public class GoodsMovementActivity extends BaseAuthActivity {
     private EditText editProductId, editQuantity;
     private TextView tvProductInfo;
 
+    private ProductSuggestionAdapter suggestionAdapter;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -22,7 +25,7 @@ public class GoodsMovementActivity extends BaseAuthActivity {
 
         viewModel = new ViewModelProvider(this, new ViewModelFactory(getApplication()))
                 .get(GoodsMovementViewModel.class);
-        viewModel.setCurrentUserId(new SessionManager(this).getUserId());
+        viewModel.setCurrentUserId(session.getUserId());
 
         editProductId = findViewById(R.id.editProductId);
         editQuantity = findViewById(R.id.editQuantity);
@@ -31,6 +34,24 @@ public class GoodsMovementActivity extends BaseAuthActivity {
         Button btnAdd = findViewById(R.id.btnAdd);
         Button btnSubtract = findViewById(R.id.btnSubtract);
         Button btnSetQuantity = findViewById(R.id.btnSetQuantity);
+
+        // Name search (trie-backed autocomplete)
+        AutoCompleteTextView autoProductName = findViewById(R.id.autoProductName);
+        suggestionAdapter = new ProductSuggestionAdapter(this);
+        autoProductName.setAdapter(suggestionAdapter);
+
+        // Hand the trie to the adapter once the ViewModel has built it
+        viewModel.getNameIndex().observe(this, suggestionAdapter::setTrie);
+
+        // Picking a suggestion fills the ID field and runs the same check as the button
+        autoProductName.setOnItemClickListener((parent, view, position, rowId) -> {
+            ProductSuggestion picked = suggestionAdapter.getItem(position);
+            editProductId.setText(picked.getId());
+            viewModel.checkProduct(picked.getId());
+
+            InputMethodManager imm = getSystemService(InputMethodManager.class);
+            imm.hideSoftInputFromWindow(autoProductName.getWindowToken(), 0);
+        });
 
         // State: survives rotation because LiveData re-delivers the latest value
         viewModel.getSelectedProduct().observe(this, product ->

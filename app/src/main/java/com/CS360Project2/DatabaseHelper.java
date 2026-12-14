@@ -41,6 +41,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String COL_MOVE_NEW_QTY = "newQty";
     private static final String COL_MOVE_TIME = "timestamp";
 
+    public enum AddProductResult { ADDED, DUPLICATE_ID }
+
     private DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
     }
@@ -219,17 +221,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 return null;
             }
 
-            ContentValues move = new ContentValues();
-            move.put(COL_MOVE_PRODUCT_ID, productId);
-            if (userId >= 0) move.put(COL_MOVE_USER_ID, userId);
-            else move.putNull(COL_MOVE_USER_ID);
-            move.put(COL_MOVE_TYPE, type);
-            move.put(COL_MOVE_DELTA, newQty - oldQty);
-            move.put(COL_MOVE_OLD_QTY, oldQty);
-            move.put(COL_MOVE_NEW_QTY, newQty);
-            move.put(COL_MOVE_TIME, System.currentTimeMillis());
-
-            if (db.insert(TABLE_MOVEMENTS, null, move) == -1) return null;
+            if (insertMovement(db, productId, userId, type, newQty - oldQty, oldQty, newQty) == -1) {
+                return null;
+            }
 
             db.setTransactionSuccessful();
             return new MovementResult(oldQty, newQty);
@@ -282,6 +276,22 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 " ORDER BY m." + COL_MOVE_TIME + " DESC, m." + COL_MOVE_ID + " DESC";
 
         return db.rawQuery(sql, productId != null ? new String[]{productId} : null);
+    }
+    /** Inserts a new product inside of the database */
+
+
+    private long insertMovement(SQLiteDatabase db, String productId, long userId, String type,
+                                int delta, int oldQty, int newQty) {
+        ContentValues move = new ContentValues();
+        move.put(COL_MOVE_PRODUCT_ID, productId);
+        if (userId >= 0) move.put(COL_MOVE_USER_ID, userId);
+        else move.putNull(COL_MOVE_USER_ID);
+        move.put(COL_MOVE_TYPE, type);
+        move.put(COL_MOVE_DELTA, delta);
+        move.put(COL_MOVE_OLD_QTY, oldQty);
+        move.put(COL_MOVE_NEW_QTY, newQty);
+        move.put(COL_MOVE_TIME, System.currentTimeMillis());
+        return db.insert(TABLE_MOVEMENTS, null, move);
     }
 
     // ===============================
@@ -344,5 +354,31 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         values.put(COL_QUANTITY, qty);
 
         db.insertOrThrow(TABLE_PRODUCTS, null, values);
+    }
+
+    /**
+     * Adds a product and, if it starts with stock, records a CREATE audit row, all in one
+     * transaction. Any unexpected failure throws and rolls everything back.
+     */
+    public AddProductResult addProduct(String id, String name, String vendor, int qty, long userId) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            try (Cursor c = db.rawQuery("SELECT 1 FROM " + TABLE_PRODUCTS +
+                    " WHERE " + COL_PRODUCT_ID + "=?", new String[]{id})) {
+                if (c.moveToFirst()) return AddProductResult.DUPLICATE_ID;
+            }
+
+            insertProduct(db, id, name, vendor, qty);      // insertOrThrow
+
+            if (qty > 0 && insertMovement(db, id, userId, "CREATE", qty, 0, qty) == -1) {
+                throw new android.database.SQLException("Could not record audit entry");
+            }
+
+            db.setTransactionSuccessful();
+            return AddProductResult.ADDED;
+        } finally {
+            db.endTransaction();
+        }
     }
 }

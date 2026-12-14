@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">InventoryApplication</string>
+    <string name="app_name">OmniBin</string>
 
     <string name="login_success">Login Successful</string>
     <string name="login_invalid">Invalid Login</string>
@@ -34,4 +34,31 @@
 
     <string name="logout">Log Out</string>
     <string name="session_expired">Your session expired. Please log in again.</string>
+
+    <string name="search_by_name">Search by product name</string>
+
+    <string name="reorder_title">Reorder Priority</string>
+    <string name="reorder_subtitle">Lowest stock first. Low items are shown in red.</string>
+    <string name="reorder_load_error">Could not load the reorder list</string>
+    <string name="no_products">No products yet</string>
+
+    <string name="add_product">Add Product</string>
+    <string name="add_product_title">Add a New Product</string>
+    <string name="hint_product_id">Product ID (letters, numbers, - or _)</string>
+    <string name="hint_product_name">Product name</string>
+    <string name="hint_vendor">Vendor</string>
+    <string name="hint_initial_quantity">Starting quantity</string>
+    <string name="add_fill_fields">Fill all fields</string>
+    <string name="add_invalid_id">Product ID must be 1 to 20 letters, numbers, - or _</string>
+    <string name="add_text_too_long">Name and vendor must be %d characters or fewer</string>
+    <string name="add_duplicate_id">A product with that ID already exists</string>
+    <string name="add_success">Product added</string>
+
+    <string name="search_inventory_hint">Search by product name</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_vendor">Vendor</string>
+    <string name="sort_code">Product Code</string>
+    <string name="sort_ascending">Ascending ▲</string>
+    <string name="sort_descending">Descending ▼</string>
+    <string name="no_matches">No products match your search</string>
 </resources>
