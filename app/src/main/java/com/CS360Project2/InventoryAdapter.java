@@ -10,6 +10,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.List;
 
+import androidx.core.content.ContextCompat;
+
 public class InventoryAdapter extends RecyclerView.Adapter<InventoryAdapter.ViewHolder> {
 
     private List<Product> productList;
@@ -20,6 +22,7 @@ public class InventoryAdapter extends RecyclerView.Adapter<InventoryAdapter.View
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
         TextView tvName, tvId, tvVendor, tvQuantity;
+        final int defaultQtyColor;
 
         public ViewHolder(View itemView) {
             super(itemView);
@@ -27,6 +30,7 @@ public class InventoryAdapter extends RecyclerView.Adapter<InventoryAdapter.View
             tvId = itemView.findViewById(R.id.tvId);
             tvVendor = itemView.findViewById(R.id.tvVendor);
             tvQuantity = itemView.findViewById(R.id.tvQuantity);
+            defaultQtyColor = tvQuantity.getCurrentTextColor();
         }
     }
 
@@ -51,7 +55,12 @@ public class InventoryAdapter extends RecyclerView.Adapter<InventoryAdapter.View
         holder.tvId.setText(product.getId());
         holder.tvVendor.setText(product.getVendor());
         holder.tvQuantity.setText("Qty: " + product.getQuantity());
+        holder.tvQuantity.setTextColor(StockPolicy.isLow(product.getQuantity())
+                ? ContextCompat.getColor(holder.itemView.getContext(), R.color.movement_negative)
+                : holder.defaultQtyColor);
     }
+
+
 
     @Override
     public int getItemCount() {

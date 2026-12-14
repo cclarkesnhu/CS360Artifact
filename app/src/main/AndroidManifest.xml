@@ -35,6 +35,15 @@
         <activity
             android:name=".InventoryActivity"
             android:exported="false" />
+        <!-- Reorder Priority -->
+        <activity
+            android:name=".ReorderActivity"
+            android:exported="false" />
+
+        <!-- Add Product -->
+        <activity
+            android:name=".AddProductActivity"
+            android:exported="false" />
 
         <!-- Goods Movement -->
         <activity

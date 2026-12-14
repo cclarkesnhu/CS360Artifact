@@ -3,6 +3,8 @@ package com.CS360Project2;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
+import android.util.Log;
+import java.util.Locale;
 
 public class GoodsMovementViewModel extends ViewModel {
 
@@ -25,6 +27,7 @@ public class GoodsMovementViewModel extends ViewModel {
                                   MovementRepository movementRepository) {
         this.productRepository = productRepository;
         this.movementRepository = movementRepository;
+        loadNameIndex();
     }
 
     public LiveData<Product> getSelectedProduct() { return selectedProduct; }
@@ -32,12 +35,16 @@ public class GoodsMovementViewModel extends ViewModel {
     public LiveData<Event<Boolean>> getClearQuantityInput() { return clearQuantityInput; }
     public LiveData<Event<Product>> getLowStockAlert() { return lowStockAlert; }
 
+    private final MutableLiveData<ProductNameTrie> nameIndex = new MutableLiveData<>();
+
+    public LiveData<ProductNameTrie> getNameIndex() { return nameIndex; }
+
     public void setCurrentUserId(long userId) {
         this.currentUserId = userId;
     }
 
     public void checkProduct(String rawId) {
-        String id = rawId == null ? "" : rawId.trim();
+        String id = rawId == null ? "" : rawId.trim().toUpperCase(Locale.ROOT);
         if (id.isEmpty()) {
             showMessage(R.string.enter_product_id);
             return;
@@ -129,5 +136,20 @@ public class GoodsMovementViewModel extends ViewModel {
 
     private void showMessage(int stringRes) {
         message.setValue(new Event<>(stringRes));
+    }
+
+    private void loadNameIndex() {
+        productRepository.buildNameIndex(new RepositoryCallback<ProductNameTrie>() {
+            @Override
+            public void onSuccess(ProductNameTrie trie) {
+                nameIndex.setValue(trie);
+            }
+
+            @Override
+            public void onError(Exception e) {
+                // Autocomplete is a convenience; entering the ID by hand still works
+                Log.e("GoodsMovementVM", "Could not build name index", e);
+            }
+        });
     }
 }

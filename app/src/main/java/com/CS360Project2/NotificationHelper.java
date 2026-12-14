@@ -33,7 +33,7 @@ public final class NotificationHelper {
         }
 
         Notification notification = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(R.string.low_stock_title))
                 .setContentText(context.getString(
                         R.string.low_stock_text, product.getName(), product.getQuantity()))

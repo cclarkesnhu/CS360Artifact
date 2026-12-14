@@ -39,6 +39,12 @@ public class ViewModelFactory implements ViewModelProvider.Factory {
         if (modelClass.isAssignableFrom(RegisterViewModel.class)) {
             return modelClass.cast(new RegisterViewModel(users));
         }
+        if (modelClass.isAssignableFrom(ReorderViewModel.class)) {
+            return modelClass.cast(new ReorderViewModel(products));
+        }
+        if (modelClass.isAssignableFrom(AddProductViewModel.class)) {
+            return modelClass.cast(new AddProductViewModel(products));
+        }
         throw new IllegalArgumentException("Unknown ViewModel class: " + modelClass.getName());
     }
 }
